@@ -199,6 +199,48 @@ class TestObjectiveFunctions(unittest.TestCase):
         for exp, actual in zip(expected, res):
             self.assertAlmostEqual(actual, exp, self.tolerance)
 
+    def test_kge_non_parametric_tied_values_use_average_ranks(self):
+        evaluation = np.array([0, 0, 0, 0, 1, 2.0])
+        simulation_a = np.array([0, 0, 0, 1, 0, 2.0])
+        simulation_b = 1.2 * evaluation
+
+        kge_a, cc_a, alpha_a, beta_a = of.kge_non_parametric(
+            evaluation, simulation_a, return_all=True
+        )
+        self.assertAlmostEqual(kge_a, 0.5, self.tolerance)
+        self.assertAlmostEqual(cc_a, 0.5, self.tolerance)
+        self.assertAlmostEqual(alpha_a, 1.0, self.tolerance)
+        self.assertAlmostEqual(beta_a, 1.0, self.tolerance)
+
+        res_a_reversed = of.kge_non_parametric(evaluation[::-1], simulation_a[::-1])
+        self.assertAlmostEqual(res_a_reversed, 0.5, self.tolerance)
+
+        res_b = of.kge_non_parametric(evaluation, simulation_b)
+        res_b_reversed = of.kge_non_parametric(evaluation[::-1], simulation_b[::-1])
+        self.assertAlmostEqual(res_b, 0.8, self.tolerance)
+        self.assertAlmostEqual(res_b_reversed, 0.8, self.tolerance)
+
+    def test_kge_non_parametric_permutation_invariance_with_ties(self):
+        rng = np.random.default_rng(42)
+        evaluation = np.array([0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 5.0, 0.0])
+        simulation = np.array([0.0, 0.0, 1.0, 0.0, 0.0, 2.0, 2.0, 1.0, 4.0, 0.0])
+        baseline = of.kge_non_parametric(evaluation, simulation, return_all=True)
+
+        for _ in range(10):
+            perm = rng.permutation(len(evaluation))
+            permuted = of.kge_non_parametric(
+                evaluation[perm], simulation[perm], return_all=True
+            )
+            for exp, actual in zip(baseline, permuted):
+                self.assertAlmostEqual(actual, exp, self.tolerance)
+
+    def test_kge_non_parametric_constant_series_returns_nan(self):
+        evaluation = np.array([0.0, 1.0, 2.0, 3.0])
+        simulation = np.array([1.0, 1.0, 1.0, 1.0])
+        kge, cc, _, _ = of.kge_non_parametric(evaluation, simulation, return_all=True)
+        self.assertTrue(np.isnan(cc))
+        self.assertTrue(np.isnan(kge))
+
     def test_rsr(self):
         res = of.rsr(self.evaluation, self.simulation)
         self.assertAlmostEqual(res, 2.261903419025346, self.tolerance)
