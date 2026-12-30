@@ -470,32 +470,36 @@ def kge(evaluation, simulation, return_all=False):
         return np.nan
 
 
+def _average_ranks(values):
+    """Return 1-based ranks, assigning tied values their average rank."""
+    arr = np.asarray(values, dtype=float)
+    n = arr.size
+    if n == 0:
+        return np.empty(0, dtype=float)
+    if np.isnan(arr).any():
+        return np.full(n, np.nan, dtype=float)
+    order = np.argsort(arr)
+    sorted_arr = arr[order]
+    is_new = np.r_[True, sorted_arr[1:] != sorted_arr[:-1]]
+    dense = is_new.cumsum()
+    count = np.r_[np.nonzero(is_new)[0], n]
+    ranks = np.empty(n, dtype=float)
+    ranks[order] = 0.5 * (count[dense] + count[dense - 1] + 1)
+    return ranks
+
+
 def _spearmann_corr(x, y):
-    """Separmann correlation coefficient"""
-    col = [list(a) for a in zip(x, y)]
-    xy = sorted(col, key=lambda x: x[0], reverse=False)
-    # rang of x-value
-    for i, row in enumerate(xy):
-        row.append(i + 1)
-
-    a = sorted(xy, key=lambda x: x[1], reverse=False)
-    # rang of y-value
-    for i, row in enumerate(a):
-        row.append(i + 1)
-
-    MW_rank_x = np.nanmean(np.array(a)[:, 2])
-    MW_rank_y = np.nanmean(np.array(a)[:, 3])
-
-    numerator = np.nansum(
-        [float((a[j][2] - MW_rank_x) * (a[j][3] - MW_rank_y)) for j in range(len(a))]
-    )
-    denominator1 = np.sqrt(
-        np.nansum([(a[j][2] - MW_rank_x) ** 2.0 for j in range(len(a))])
-    )
-    denominator2 = np.sqrt(
-        np.nansum([(a[j][3] - MW_rank_x) ** 2.0 for j in range(len(a))])
-    )
-    return float(numerator / (denominator1 * denominator2))
+    """Spearman correlation coefficient, using average ranks for ties."""
+    rank_x = _average_ranks(x)
+    rank_y = _average_ranks(y)
+    if rank_x.size < 2:
+        return np.nan
+    centered_x = rank_x - np.mean(rank_x)
+    centered_y = rank_y - np.mean(rank_y)
+    denominator = np.sqrt(np.sum(centered_x**2)) * np.sqrt(np.sum(centered_y**2))
+    if denominator == 0:
+        return np.nan
+    return float(np.clip(np.sum(centered_x * centered_y) / denominator, -1.0, 1.0))
 
 
 def kge_non_parametric(evaluation, simulation, return_all=False):
